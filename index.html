@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ClipFinder – Find Viral Clips</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#3b0f78">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="claude:search" content="A free video tool. Drop a long video, and it scans audio energy and motion to find the moments most likely to go viral, ranking each clip out of 100. Purple-to-black gradient design. Similar to an AI clip generator or Opus Clip.">
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html{height:100%}
+body{margin:0;min-height:100%;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#f3eaff;background:linear-gradient(160deg,#7c3aed 0%,#3b0f78 35%,#12041f 70%,#000 100%) fixed;}
+main{max-width:560px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:26px;margin:8px 0 2px}
+.sub{color:#c9b3ee;font-size:14px;margin:0 0 18px}
+.card{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px;margin-bottom:14px;backdrop-filter:blur(8px)}
+#drop{border:2px dashed rgba(200,160,255,.5);text-align:center;padding:34px 16px;cursor:pointer}
+#drop.on{background:rgba(168,85,247,.25)}
+#drop b{display:block;font-size:17px;margin-bottom:4px}
+#drop span{font-size:13px;color:#c9b3ee}
+button,select{font:inherit;border:0;border-radius:12px;padding:12px 16px;color:#fff;background:linear-gradient(135deg,#a855f7,#6d28d9);font-weight:600;cursor:pointer}
+button.ghost{background:rgba(255,255,255,.12)}
+button:disabled{opacity:.5}
+select{background:rgba(255,255,255,.12);font-weight:500}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bar{height:8px;border-radius:8px;background:rgba(255,255,255,.12);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#c084fc,#f0abfc)}
+video{width:100%;border-radius:12px;background:#000;max-height:260px}
+.hide{display:none}
+.clip{display:flex;gap:14px}
+.score{flex:0 0 74px;height:74px;border-radius:50%;display:grid;place-items:center;font-size:26px;font-weight:800;background:conic-gradient(#e879f9 calc(var(--s)*1%),rgba(255,255,255,.12) 0)}
+.score span{width:60px;height:60px;border-radius:50%;background:#1a0833;display:grid;place-items:center}
+.info{flex:1;min-width:0}
+.t{font-weight:700}
+.tag{font-size:12px;color:#d8c4f5}
+.mini{display:grid;grid-template-columns:70px 1fr;gap:4px 8px;font-size:12px;color:#c9b3ee;margin:8px 0;align-items:center}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+.actions button{padding:8px 12px;font-size:13px}
+.note{font-size:12px;color:#b9a1de}
+.tabs{display:flex;gap:6px;padding:4px;border-radius:14px;background:rgba(255,255,255,.1);margin-bottom:14px}
+.tabs button{flex:1;background:transparent;padding:10px 6px;font-size:14px}
+.tabs button.on{background:linear-gradient(135deg,#a855f7,#6d28d9)}
+#gopts{margin-bottom:10px}
+#gopts input{flex:1;min-width:0;border:0;border-radius:12px;padding:12px;background:rgba(255,255,255,.12);color:#fff;font:inherit}
+#gopts input::placeholder{color:#b9a1de}
+button.picked{background:#16a34a}
+</style>
+</head>
+<body>
+<main>
+<h1>ClipFinder</h1>
+<p class="sub" id="sub">Drop a long video. Get the best viral clips, scored out of 100. Free, no sign-up.</p>
+<button id="inst" class="hide" style="width:100%;margin-bottom:12px">⬇️ Install app</button>
+<p class="note hide" id="ios" style="margin:0 0 12px">On iPhone: tap Share, then “Add to Home Screen”.</p>
+<div class="tabs"><button id="t1" class="on">🎬 Video clips</button><button id="t2">🏀 Game highlights</button></div>
+
+<div class="card" id="drop"><b>Drop your video here</b><span>or tap to choose a file · stays on your device</span>
+<input type="file" id="file" accept="video/*" class="hide"></div>
+
+<div class="card hide" id="setup">
+<video id="v" playsinline controls></video>
+<p class="note" id="meta"></p>
+<div class="row hide" id="gopts"><input id="pnum" type="number" inputmode="numeric" placeholder="Player # (e.g. 77)"><input id="pname" type="text" placeholder="Name (optional)"><p class="note" style="flex-basis:100%;margin:0">⚠️ The app can’t recognize players. It finds the biggest moments of the whole game. You choose the ones with your player, and the number and name are only labels.</p></div>
+<div class="row">
+<button id="go">Find viral clips</button>
+</div>
+<div id="auto" class="hide" style="margin-top:10px"><button id="autogo" style="width:100%">🎯 Auto-find player (number / name)</button><p class="note" id="autost"></p><div id="autoout"></div></div>
+<div class="bar hide" id="pb" style="margin-top:12px"><i id="pf"></i></div>
+<p class="note hide" id="ps"></p>
+</div>
+
+<div id="out"></div>
+<p class="note">Scores come from audio energy, sudden spikes, how strong the opening is, and on-screen motion. Keep this tab open while scanning.</p>
+</main>
+
+<script>
+const $=s=>document.querySelector(s);
+const showErr=m=>{const p=$('#ps');p.classList.remove('hide');p.textContent='Problem: '+m;$('#pb').classList.add('hide');$('#go').disabled=false};
+window.addEventListener('error',e=>showErr(e.message));
+window.addEventListener('unhandledrejection',e=>showErr(String(e.reason&&e.reason.message||e.reason)));
+const v=$('#v'),BIN=2;
+let ac,src,an,gain,mdest,E=[],M=[],clips=[],timer,FILE,MODE='clips',picks=new Set();
+const fmt=t=>{t=Math.floor(t);const h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0')};
+
+function setMode(m){MODE=m;$('#t1').classList.toggle('on',m==='clips');$('#t2').classList.toggle('on',m==='game');$('#gopts').classList.toggle('hide',m!=='game');$('#auto').classList.toggle('hide',m!=='game'||!window.HAS_API);$('#go').textContent=m==='game'?'Find game highlights':'Find viral clips';$('#sub').textContent=m==='game'?'Drop a full game. Find every big moment, pick the ones with your player, and build a reel.':'Drop a long video. Get the best viral clips, scored out of 100. Free, no sign-up.';$('#out').innerHTML='';picks.clear()}
+$('#t1').onclick=()=>setMode('clips');$('#t2').onclick=()=>setMode('game');
+const drop=$('#drop'),file=$('#file');
+drop.onclick=e=>{if(e.target!==file)file.click()};
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('on')};
+drop.ondragleave=()=>drop.classList.remove('on');
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('on');load(e.dataTransfer.files[0])};
+file.onchange=()=>{load(file.files[0]);file.value=''};
+
+function load(f){
+  if(!f)return;
+  FILE=f;v.src=URL.createObjectURL(f);
+  $('#setup').classList.remove('hide');$('#out').innerHTML='';$('#go').disabled=false;
+  $('#ps').classList.add('hide');$('#pb').classList.add('hide');
+  $('#meta').textContent=f.name+' · loading…';
+  v.onloadedmetadata=()=>{$('#meta').textContent=f.name+' · '+fmt(v.duration)};
+  v.onerror=()=>{$('#meta').textContent=f.name+' · preview unavailable (this browser can’t play the format). Analysis may still work; MP4 (H.264) is the safest format.'};
+}
+
+function setupAudio(){
+  if(ac)return;
+  ac=new AudioContext();src=ac.createMediaElementSource(v);
+  an=ac.createAnalyser();an.fftSize=1024;
+  gain=ac.createGain();mdest=ac.createMediaStreamDestination();
+  src.connect(an);src.connect(gain);src.connect(mdest);gain.connect(ac.destination);
+}
+
+function slowScan(){
+  setupAudio();ac.resume();
+  const rate=8,n=Math.ceil(v.duration/BIN)+1;
+  E=new Array(n).fill(0);M=new Array(n).fill(0);
+  const cv=document.createElement('canvas');cv.width=32;cv.height=18;
+  const cx=cv.getContext('2d',{willReadFrequently:true});
+  const buf=new Float32Array(an.fftSize);let prev=null;
+  gain.gain.value=0;v.muted=false;v.currentTime=0;v.playbackRate=rate;
+  $('#go').disabled=true;$('#pb').classList.remove('hide');$('#ps').classList.remove('hide');
+  v.play();
+  timer=setInterval(()=>{
+    const b=Math.floor(v.currentTime/BIN);
+    an.getFloatTimeDomainData(buf);
+    let s=0;for(const x of buf)s+=x*x;
+    E[b]=Math.max(E[b],Math.sqrt(s/buf.length));
+    try{
+      cx.drawImage(v,0,0,32,18);const d=cx.getImageData(0,0,32,18).data;
+      if(prev){let df=0;for(let i=0;i<d.length;i+=4)df+=Math.abs(d[i]-prev[i])+Math.abs(d[i+1]-prev[i+1]);M[b]=Math.max(M[b],df/(d.length/4)/510)}
+      prev=d;
+    }catch(e){}
+    const p=v.currentTime/v.duration;
+    $('#pf').style.width=(p*100)+'%';
+    $('#ps').textContent='Scanning… '+Math.round(p*100)+'%';
+  },40);
+  v.onended=finish;
+}
+
+$('#go').onclick=async()=>{
+  $('#go').disabled=true;$('#pb').classList.remove('hide');$('#ps').classList.remove('hide');
+  const t0=Date.now();let dur=v.duration,n=0;
+  $('#pf').style.width='8%';$('#ps').textContent='Decoding audio… (can take a minute for long videos)';
+  try{
+    const ab=await FILE.arrayBuffer();
+    const OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+    const buf=await new OAC(1,1,8000).decodeAudioData(ab);
+    if(!isFinite(dur)||!dur)dur=buf.duration;
+    n=Math.ceil(dur/BIN)+1;
+    const d=buf.getChannelData(0),per=8000*BIN;
+    E=new Array(n).fill(0);M=new Array(n).fill(0);
+    for(let b=0;b<n;b++){let s=0,c=0;const end=Math.min(d.length,(b+1)*per);for(let i=b*per;i<end;i+=2){s+=d[i]*d[i];c++}E[b]=c?Math.sqrt(s/c):0}
+  }catch(err){
+    if(!isFinite(v.duration)||!v.duration)return showErr('Couldn’t read this file. Try an MP4 (H.264) video.');
+    $('#ps').textContent='Fast mode unavailable for this file, using slower scan…';
+    return slowScan();
+  }
+  $('#pf').style.width='25%';
+  // motion: sample frames across the video by seeking
+  const mv=document.createElement('video');mv.muted=true;mv.preload='auto';mv.src=v.src;
+  await new Promise(r=>{mv.onloadedmetadata=r;mv.onerror=r});
+  const cv=document.createElement('canvas');cv.width=32;cv.height=18;
+  const cx=cv.getContext('2d',{willReadFrequently:true});
+  let prev=null;
+  const okv=mv.readyState>=1;
+  for(let t=5;okv&&t<dur;t+=10){
+    if(Date.now()-t0>150000)break;
+    await new Promise(r=>{const to=setTimeout(r,3000);mv.onseeked=()=>{clearTimeout(to);r()};mv.currentTime=t});
+    try{
+      cx.drawImage(mv,0,0,32,18);const px=cx.getImageData(0,0,32,18).data;
+      if(prev){let df=0;for(let i=0;i<px.length;i+=4)df+=Math.abs(px[i]-prev[i])+Math.abs(px[i+1]-prev[i+1]);M[Math.floor(t/BIN)]=df/(px.length/4)/510}
+      prev=px;
+    }catch(e){}
+    const p=t/dur;$('#pf').style.width=(25+75*p)+'%';
+    $('#ps').textContent='Analyzing scenes… '+Math.round(p*100)+'%';
+  }
+  let last=0;for(let i=0;i<n;i++){if(M[i]>0)last=M[i];else M[i]=last}
+  mv.removeAttribute('src');
+  finish();
+};
+
+const p95=a=>{const s=[...a].sort((x,y)=>x-y);return s[Math.floor(s.length*.95)]||1};
+const avg=(a,i,j)=>{let s=0;for(let k=i;k<j;k++)s+=a[k];return s/Math.max(1,j-i)};
+
+function finish(){
+  setupAudio();
+  clearInterval(timer);v.pause();v.playbackRate=1;gain.gain.value=1;
+  $('#go').disabled=false;$('#pb').classList.add('hide');$('#ps').classList.add('hide');
+  const n=E.length,pe=p95(E)||1,pm=p95(M)||1;
+  const e=E.map(x=>Math.min(1,x/pe)),m=M.map(x=>Math.min(1,x/pm));
+  const d=e.map((x,i)=>Math.max(0,x-avg(e,Math.max(0,i-5),i)));
+  const pd=p95(d)||1;
+  const b=e.map((x,i)=>.5*x+.3*Math.min(1,d[i]/pd)+.2*m[i]);
+  const cand=[];
+  const G=MODE==='game';
+  for(const L of (G?[8,12,18]:[30,45,60])){
+    const w=L/BIN;
+    for(let i=0;i+w<=n;i++){
+      const seg=b.slice(i,i+w).sort((x,y)=>y-x);
+      const mean=avg(b,i,i+w),peak=avg(seg,0,Math.ceil(w/3)),hook=avg(b,i,i+3);
+      let s=.45*mean+.3*peak+.25*hook;
+      if(avg(e,i,i+w)<.12)s*=.5;
+      cand.push({start:i*BIN,len:L,s,hook,en:avg(e,i,i+w),mo:avg(m,i,i+w)});
+    }
+  }
+  cand.sort((a,b)=>b.s-a.s);
+  clips=[];
+  for(const c of cand){
+    if(clips.length>=(G?16:8))break;
+    if(clips.every(k=>c.start>=k.start+k.len+10||c.start+c.len+10<=k.start))clips.push(c);
+  }
+  clips.forEach(c=>c.score=Math.max(20,Math.min(99,Math.round(c.s*125))));
+  render();
+}
+
+function render(){
+  $('#out').innerHTML=clips.length?'<h2 style="font-size:18px;margin:18px 0 10px">Top clips</h2>':'<div class="card">No strong moments found.</div>';
+  if(MODE==='game'&&clips.length){const d=document.createElement('div');d.className='card';d.innerHTML='<div class="note">Preview each moment, tap “Has #N” on the ones where your player is the focus, then build the reel.</div><div class="row" style="margin-top:10px"><button id="reel" disabled>Build reel</button><span class="note" id="rc"></span></div><p class="note" id="rn"></p>';$('#out').appendChild(d);$('#reel').onclick=buildReel;}
+  clips.forEach((c,i)=>{
+    const lab=MODE==='game'?(c.score>=85?'🔥 Huge moment':c.score>=70?'⚡ Big play':'🙂 Notable'):c.score>=85?'🔥 High viral potential':c.score>=70?'👍 Good potential':'🙂 Decent';
+    const el=document.createElement('div');el.className='card clip';
+    el.innerHTML=`<div class="score" style="--s:${c.score}"><span>${c.score}</span></div>
+    <div class="info"><div class="t">#${i+1} · ${fmt(c.start)}–${fmt(c.start+c.len)} (${c.len}s)</div>
+    <div class="tag">${lab}</div>
+    <div class="mini"><span>Hook</span><div class="bar"><i style="width:${Math.round(c.hook*100)}%"></i></div>
+    <span>Energy</span><div class="bar"><i style="width:${Math.round(c.en*100)}%"></i></div>
+    <span>Motion</span><div class="bar"><i style="width:${Math.round(Math.min(1,c.mo*1.5)*100)}%"></i></div></div>
+    <div class="actions"><button data-a="p">▶ Preview</button>${MODE==='game'?`<button class="ghost" data-a="k">☐ Has #${$('#pnum').value||'?'}</button>`:''}<button class="ghost" data-a="s">Save clip</button><button class="ghost" data-a="c">Copy time</button></div>
+    <p class="note hide"></p></div>`;
+    el.querySelectorAll('.bar i').forEach(x=>{});
+    el.onclick=e=>{const a=e.target.dataset.a;if(a)act(a,c,el)};
+    $('#out').appendChild(el);
+  });
+  v.scrollIntoView({behavior:'smooth',block:'center'});
+}
+
+function upd(){const n=picks.size;$('#reel').disabled=!n;$('#rc').textContent=n+' selected · ~'+[...picks].reduce((a,c)=>a+c.len,0)+'s'}
+async function buildReel(){
+  const sel=[...picks].sort((a,b)=>a.start-b.start),rn=$('#rn');
+  ac.resume();let vs;try{vs=v.captureStream()}catch(e){rn.textContent='Reel export isn’t supported in this browser.';return}
+  const st=new MediaStream([...vs.getVideoTracks(),...mdest.stream.getAudioTracks()]);
+  const rec=new MediaRecorder(st),parts=[];rec.ondataavailable=e=>parts.push(e.data);
+  const done=new Promise(r=>rec.onstop=r);
+  $('#reel').disabled=true;rec.start();gain.gain.value=1;v.muted=false;v.playbackRate=1;
+  for(let i=0;i<sel.length;i++){
+    const c=sel[i];rn.textContent='Recording clip '+(i+1)+' of '+sel.length+'…';
+    await new Promise(r=>{const to=setTimeout(r,2000);v.onseeked=()=>{clearTimeout(to);v.onseeked=null;r()};v.currentTime=c.start});
+    v.play();
+    await new Promise(r=>{v.ontimeupdate=()=>{if(v.currentTime>=c.start+c.len){v.pause();v.ontimeupdate=null;r()}}});
+  }
+  rec.stop();await done;
+  const u=URL.createObjectURL(new Blob(parts,{type:'video/webm'}));
+  const pv=document.createElement('video');pv.src=u;pv.controls=true;pv.playsInline=true;
+  rn.textContent='Your #'+($('#pnum').value||'?')+' reel is ready:';rn.after(pv);
+  const l=document.createElement('a');l.href=u;l.download='reel.webm';l.textContent='Download reel';l.style.cssText='color:#e9d5ff;display:block;margin-top:8px';pv.after(l);
+  $('#reel').disabled=false;
+}
+
+function play(c){
+  v.muted=false;gain.gain.value=1;v.playbackRate=1;v.currentTime=c.start;v.play();
+  v.ontimeupdate=()=>{if(v.currentTime>=c.start+c.len){v.pause();v.ontimeupdate=null}};
+}
+
+async function act(a,c,el){
+  const note=el.querySelector('.note');
+  if(a==='k'){const btn=el.querySelector('[data-a=k]'),n=$('#pnum').value||'?';if(picks.has(c)){picks.delete(c);btn.textContent='☐ Has #'+n;btn.classList.remove('picked')}else{picks.add(c);btn.textContent='✅ Has #'+n;btn.classList.add('picked')}upd()}
+  if(a==='p'){ac.resume();play(c);v.scrollIntoView({behavior:'smooth',block:'center'})}
+  if(a==='c'){
+    const t=fmt(c.start)+' - '+fmt(c.start+c.len);
+    try{await navigator.clipboard.writeText(t)}catch(e){}
+    note.textContent='Copied '+t;note.classList.remove('hide');
+  }
+  if(a==='s'){
+    ac.resume();
+    let vs;try{vs=v.captureStream()}catch(e){note.textContent='Saving isn’t supported in this browser.';note.classList.remove('hide');return}
+    const st=new MediaStream([...vs.getVideoTracks(),...mdest.stream.getAudioTracks()]);
+    const rec=new MediaRecorder(st),parts=[];
+    rec.ondataavailable=e=>parts.push(e.data);
+    rec.onstop=()=>{
+      const u=URL.createObjectURL(new Blob(parts,{type:'video/webm'}));
+      const l=document.createElement('a');l.href=u;l.download='clip-'+Math.floor(c.start)+'.webm';l.click();
+      note.textContent='Clip saved (.webm).';
+    };
+    note.classList.remove('hide');note.textContent='Recording clip in real time…';
+    play(c);rec.start();
+    v.ontimeupdate=()=>{if(v.currentTime>=c.start+c.len){v.pause();v.ontimeupdate=null;rec.stop()}};
+  }
+}
+
+fetch('/api/health').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.ok){window.HAS_API=true;$('#auto').classList.toggle('hide',MODE!=='game')}}).catch(()=>{});
+$('#autogo').onclick=async()=>{
+  const num=$('#pnum').value.trim(),name=$('#pname').value.trim(),st=$('#autost');
+  if(!FILE)return;
+  if(!num&&!name){st.textContent='Enter a number and/or a name first.';return}
+  const fd=new FormData();fd.append('video',FILE);fd.append('number',num);fd.append('name',name);
+  $('#autogo').disabled=true;$('#autoout').innerHTML='';st.textContent='Uploading video…';
+  let id;try{id=(await (await fetch('/api/track',{method:'POST',body:fd})).json()).id}catch(e){st.textContent='Upload failed.';$('#autogo').disabled=false;return}
+  const tick=async()=>{
+    let s;try{s=await (await fetch('/api/status/'+id)).json()}catch(e){setTimeout(tick,4000);return}
+    st.textContent=s.message;
+    if(s.state==='done'){
+      $('#autogo').disabled=false;
+      $('#autoout').innerHTML='<video controls playsinline src="/api/result/'+id+'" style="margin-top:10px"></video><p><a style="color:#e9d5ff" href="/api/result/'+id+'?dl=1">Download reel</a></p>';
+    }else if(s.state==='error'){$('#autogo').disabled=false}
+    else setTimeout(tick,3000);
+  };
+  tick();
+};
+</script>
+<script>
+let dp;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;$('#inst').classList.remove('hide')});
+$('#inst').onclick=async()=>{if(dp){dp.prompt();await dp.userChoice;dp=null;$('#inst').classList.add('hide')}};
+if(/iphone|ipad/i.test(navigator.userAgent)&&!navigator.standalone)$('#ios').classList.remove('hide');
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
